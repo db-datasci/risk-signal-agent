@@ -1,0 +1,175 @@
+# Quality gates for every pull request into an environment branch.
+# The checks get stricter the further a change is promoted:
+#
+#   into dev        promotion-path, lint, test, security, build
+#   into prod-test  + live SEC integration tests
+#   into main       + live SEC tests + manual release approval ("production" environment)
+#
+# Branch rules require the single "CI passed" job, which fails if any job that
+# ran failed or was cancelled. Docs: docs/ci-cd.md
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, prod-test, main]
+  push:
+    branches: [dev, prod-test, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  FORCE_COLOR: "1"
+
+jobs:
+  promotion-path:
+    name: Promotion path
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      # Branch names go through env vars, never straight into the script, to avoid injection.
+      - name: Check source branch is allowed into target
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: python scripts/promotion_path.py
+
+  lint:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check --output-format=github .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Mypy (strict)
+        run: mypy
+
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.x"] # oldest supported and newest stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      # Unit + offline integration tests (recorded SEC responses). Fails under 85% coverage.
+      - name: Unit and integration tests
+        run: pytest --cov --cov-report=term-missing
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - run: pip install -e ".[dev]" pip-audit
+      - name: Known vulnerabilities in installed packages
+        run: pip-audit --skip-editable
+
+  build:
+    name: Build and install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - run: pip install build
+      - run: python -m build
+      - name: Install wheel into a clean environment and run the CLI
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/python -m risk_signal_agent.edgar --help
+
+  live-sec:
+    name: Live SEC integration tests
+    if: github.event_name == 'pull_request' && (github.base_ref == 'prod-test' || github.base_ref == 'main')
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod-test
+    # The SEC limit is per user across all machines: never run two live jobs at once.
+    concurrency:
+      group: sec-live
+      cancel-in-progress: false
+    env:
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+    steps:
+      - name: Require SEC_USER_AGENT secret
+        run: |
+          if [ -z "$SEC_USER_AGENT" ]; then
+            echo "::error::Set the SEC_USER_AGENT secret on the 'prod-test' environment (pull requests from forks get no secrets)."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Live tests (about 10 requests, budget 12)
+        run: pytest -m live -v
+
+  release-approval:
+    name: Release approval
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    needs: [live-sec, security, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Required reviewers on the "production" environment make this job wait for a manual approval.
+    environment: production
+    steps:
+      - run: echo "Release to main approved by a reviewer of the 'production' environment."
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [promotion-path, lint, test, security, build, live-sec, release-approval]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any gate failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"result": "(failure|cancelled)"'; then
+            echo "::error::One or more required gates did not pass."
+            exit 1
+          fi

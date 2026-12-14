@@ -28,3 +28,32 @@ Public SEC EDGAR filings only. No proprietary or employer data.
 
 ## Status
 🚧 In progress: see `notes/` for the weekly build log.
+
+## Development
+```bash
+python -m venv .venv
+.venv/Scripts/activate            # Windows (PowerShell: .venv\Scripts\Activate.ps1); macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Every change ships with unit tests for the functionality it adds.
+
+| Check | Command | Network |
+|---|---|---|
+| Lint + format | `ruff check . && ruff format --check .` | no |
+| Types | `mypy` | no |
+| Unit + integration tests (coverage >= 85%) | `pytest --cov` | no: integration tests replay recorded SEC responses |
+| Live SEC tests (~10 requests) | `pytest -m live` | yes, needs `SEC_USER_AGENT` |
+| Re-record SEC responses | `python tests/integration/record_sec_fixtures.py` | yes, needs `SEC_USER_AGENT` |
+
+Re-record when the fetch flow changes (the replay fails on any URL it has no recording for).
+
+## Fetching filings
+SEC fair-access rules require a contact User-Agent, set in the environment:
+```bash
+export SEC_USER_AGENT="Your Name you@example.com"   # PowerShell: $env:SEC_USER_AGENT = "..."
+python -m risk_signal_agent.edgar JPM --form 8-K --limit 20 --documents all
+```
+The fetcher keeps under the SEC's 10 requests/second limit (8/s by default, shared by all
+threads), allows one download process at a time, and pauses for 11 minutes if the SEC ever
+signals a rate block. Filings already on disk are skipped without any request.
