@@ -1,0 +1,2 @@
+# Recorded SEC responses must stay byte-for-byte identical on every OS.
+tests/integration/fixtures/** -text

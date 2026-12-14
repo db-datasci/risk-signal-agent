@@ -1,0 +1,40 @@
+{
+  "company": "TDOC",
+  "form": "8-K",
+  "limit": 2,
+  "documents": "all",
+  "filings": [
+    {
+      "company": "Teladoc Health, Inc.",
+      "ticker": "TDOC",
+      "form": "8-K",
+      "accession_number": "0001477449-26-000050",
+      "filing_date": "2026-10-28",
+      "items": [
+        "2.02",
+        "9.01"
+      ],
+      "primary_document": "tdoc-20261028.htm",
+      "downloaded_files": [
+        "tdoc-20261028.htm",
+        "tdoc-20260930xexx991.htm"
+      ],
+      "relative_dir": "TDOC/8-K/2026/2026-10-28_0001477449-26-000050"
+    },
+    {
+      "company": "Teladoc Health, Inc.",
+      "ticker": "TDOC",
+      "form": "8-K",
+      "accession_number": "0001477449-26-000046",
+      "filing_date": "2026-09-25",
+      "items": [
+        "5.02"
+      ],
+      "primary_document": "tdoc-20260924.htm",
+      "downloaded_files": [
+        "tdoc-20260924.htm"
+      ],
+      "relative_dir": "TDOC/8-K/2026/2026-09-25_0001477449-26-000046"
+    }
+  ]
+}
