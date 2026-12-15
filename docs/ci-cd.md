@@ -58,9 +58,17 @@ eval regression against a baseline once the agent exists.
 1. Environments: `prod-test` with secret `SEC_USER_AGENT`; `production` with
    required reviewer(s) and the same secret if needed later.
 2. Branch rules on `dev`, `prod-test`, `main`: require a pull request, require the
-   **CI passed** check with the branch up to date, require conversation resolution,
-   block force pushes and deletion, include administrators.
-3. Merge methods per branch as above.
+   **CI passed** check, require conversation resolution, block force pushes and
+   deletion, include administrators.
+3. "Require branches to be up to date before merging": **on for `dev` only.**
+   On `prod-test` and `main` it would block every promotion: each promotion's merge
+   commit lands only on the target branch, so the source branch is always one commit
+   behind, and updating it would be a direct push to a protected branch.
+4. Merge methods (squash into `dev`, merge commits for promotions) are a convention:
+   classic branch protection cannot set them per branch.
 
 GitHub only offers a check as "required" after it has run once, so: merge the workflows,
 let them run, then enable the required check.
+
+The repository must stay **public**: on GitHub's free plan, a private repository loses
+branch protection, environment secrets and required reviewers.
