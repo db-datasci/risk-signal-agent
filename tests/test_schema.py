@@ -5,14 +5,8 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from risk_signal_agent.schema import (
-    Company,
-    Event,
-    EventCategory,
-    EventType,
-    ExtractionResult,
-    FilingExtraction,
-)
+from risk_signal_agent.schema import Company, Event, ExtractionResult, FilingExtraction
+from risk_signal_agent.taxonomy import EventType, ItemNumber
 
 EVENT = {
     "event_type": "leadership.executive_departure",
@@ -31,24 +25,6 @@ EVENT = {
 }
 
 
-class TestEventType:
-    def test_every_code_belongs_to_a_known_category(self):
-        for event_type in EventType:
-            assert isinstance(event_type.category, EventCategory)
-            assert event_type.subtype
-
-    def test_every_category_has_a_code(self):
-        assert {t.category for t in EventType} == set(EventCategory)
-
-    def test_category_and_subtype_split(self):
-        assert EventType.RANSOMWARE.category is EventCategory.CYBERSECURITY
-        assert EventType.RANSOMWARE.subtype == "ransomware"
-
-    def test_codes_are_unique(self):
-        values = [t.value for t in EventType]
-        assert len(values) == len(set(values))
-
-
 class TestEvent:
     def test_parses_model_output(self):
         event = Event.model_validate(EVENT)
@@ -56,6 +32,7 @@ class TestEvent:
         assert event.announced_date == date(2025, 10, 29)
         assert event.effective_date == date(2025, 11, 7)
         assert event.people[0].role == "departing"
+        assert event.item is ItemNumber.ITEM_5_02
 
     def test_dates_serialise_as_iso_8601(self):
         dumped = Event.model_validate(EVENT).model_dump(mode="json")
@@ -82,6 +59,7 @@ class TestEvent:
             ("announced_date", "29 October 2025"),  # not ISO 8601
             ("effective_date", "11/07/2025"),  # not ISO 8601
             ("people", [{"name": "A", "role": "fired"}]),  # unknown role
+            ("item", "5.10"),  # not a Form 8-K item
         ],
     )
     def test_rejects_non_standard_values(self, field, value):
