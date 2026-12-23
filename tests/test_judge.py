@@ -31,13 +31,13 @@ def verdict(index: int = 0, **overrides: Any) -> dict[str, Any]:
     }
 
 
-def judge_response(events=(), missed=(), stop_reason="end_turn", parsed=True):
+def judge_response(events=(), missed=(), stop_reason="end_turn", parsed=True, model="claude-sonnet-5-5"):
     return SimpleNamespace(
         stop_reason=stop_reason,
         parsed_output=judge.JudgeResult.model_validate({"events": list(events), "missed_events": list(missed)})
         if parsed
         else None,
-        model="claude-opus-5-5",
+        model=model,
         _request_id="req_judge",
         usage=SimpleNamespace(
             input_tokens=2000, output_tokens=800, cache_creation_input_tokens=0, cache_read_input_tokens=None
@@ -97,6 +97,7 @@ class TestJudgeFiling:
         assert call["output_format"] is judge.JudgeResult
         assert call["output_config"] == {"effort": "medium"}
         assert call["fallbacks"] == "default"
+        assert call["model"] == "claude-sonnet-5-5"  # not the extractor's model
 
     def test_missed_event_fails_the_filing(self, tmp_path):
         doc, record = extracted(tmp_path)
@@ -165,6 +166,19 @@ class TestMain:
         assert judge.main(args, client=client) == 0
         assert client.calls == []
         assert "Filings judged: 1" in capsys.readouterr().out
+
+    def test_judgement_by_another_model_is_redone(self, tmp_path, capsys):
+        args, _ = self._setup(tmp_path)
+        judge.main(args, client=FakeClient(judge_response(events=[verdict()], model="claude-opus-5-5")))
+        client = FakeClient(judge_response(events=[verdict()]))
+        assert judge.main(args, client=client) == 0
+        assert len(client.calls) == 1
+
+    def test_model_option(self, tmp_path):
+        args, _ = self._setup(tmp_path)
+        client = FakeClient(judge_response(events=[verdict()], model="claude-fable-5-2"))
+        judge.main([*args, "--model", "claude-fable-5-2"], client=client)
+        assert client.calls[0]["model"] == "claude-fable-5-2"
 
     def test_force_and_failures(self, tmp_path, capsys):
         args, _ = self._setup(tmp_path)

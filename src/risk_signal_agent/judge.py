@@ -13,6 +13,9 @@ returns a verdict per event plus any risk events the extractor missed:
   the right one, checked against the document and the code definitions.
 - **Completeness**: risk events in the document that the extraction left out.
 
+The judge runs on a different model from the extractor (``JUDGE_MODEL``). A stored
+judgement made by another model is redone.
+
 Whether an event passes is decided in code from those checks, not by the judge, so
 the rule stays the same across runs. Results go to ``data/judgements/<ticker>/<accession>.json``.
 """
@@ -35,7 +38,6 @@ from risk_signal_agent.extract import (
     DEFAULT_FILINGS_DIR,
     FALLBACK_BETA,
     MAX_TOKENS,
-    MODEL,
     Effort,
     ExtractionError,
     PrimaryDocument,
@@ -46,6 +48,10 @@ from risk_signal_agent.extract import (
 )
 from risk_signal_agent.schema import FilingExtraction, RunInfo
 from risk_signal_agent.taxonomy import EVENT_TYPE_DEFINITIONS, EventType
+
+# A different model from the extractor's (claude-opus-5-5), so the judge does not share its blind spots
+# or favour its own output.
+JUDGE_MODEL = "claude-sonnet-5-5"
 
 DEFAULT_EXTRACTIONS_DIR = Path("data/extractions")
 DEFAULT_JUDGEMENTS_DIR = Path("data/judgements")
@@ -171,7 +177,7 @@ def judge_filing(
     extraction: FilingExtraction,
     client: anthropic.Anthropic,
     *,
-    model: str = MODEL,
+    model: str = JUDGE_MODEL,
     effort: Effort = DEFAULT_EFFORT,
     system_prompt: str | None = None,
 ) -> FilingJudgement:
@@ -255,6 +261,7 @@ def main(argv: list[str] | None = None, client: anthropic.Anthropic | None = Non
     parser.add_argument("--extractions-dir", type=Path, default=DEFAULT_EXTRACTIONS_DIR)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_JUDGEMENTS_DIR)
     parser.add_argument("--ticker", action="append", default=[])
+    parser.add_argument("--model", default=JUDGE_MODEL, help=f"judge model (default {JUDGE_MODEL})")
     parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=DEFAULT_EFFORT)
     parser.add_argument("--force", action="store_true", help="re-judge filings that already have a judgement")
     args = parser.parse_args(argv)
@@ -272,11 +279,15 @@ def main(argv: list[str] | None = None, client: anthropic.Anthropic | None = Non
     for document, extraction in iter_judgeable(args.filings_dir, args.extractions_dir, args.ticker):
         dest = output_path(document.metadata, args.output_dir)
         if dest.exists() and not args.force:
-            judgements.append(FilingJudgement.model_validate_json(dest.read_text(encoding="utf-8")))
-            continue
+            stored = FilingJudgement.model_validate_json(dest.read_text(encoding="utf-8"))
+            if stored.run.model == args.model:
+                judgements.append(stored)
+                continue
         label = f"{extraction.company.ticker} {extraction.filing_date}"
         try:
-            judgement = judge_filing(document, extraction, client, effort=args.effort, system_prompt=system_prompt)
+            judgement = judge_filing(
+                document, extraction, client, model=args.model, effort=args.effort, system_prompt=system_prompt
+            )
         except (ExtractionError, anthropic.APIError) as e:
             failed += 1
             print(f"FAILED  {label}: {e}", file=sys.stderr)

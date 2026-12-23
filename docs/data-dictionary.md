@@ -35,8 +35,8 @@ One risk event disclosed in the 8-K. A filing can disclose several, or none.
 | `announced_date` | date \| null | no | model | When the company announced or learned of the event, as YYYY-MM-DD; null if not stated. |
 | `effective_date` | date \| null | no | model | When the event happened or takes effect, as YYYY-MM-DD; null if not stated. |
 | `people` | list[Person] | no | model | Every individual involved in the event; empty if none is named. |
-| `summary` | str | yes | model | One to three sentences with the facts that matter: what happened, to whom, when, and any amounts. No boilerplate. |
-| `impact` | str | yes | model | One sentence on the negative impact on the business or its ability to serve customers, as stated in or directly implied by the filing. |
+| `summary` | str | yes | model | One to three sentences with the facts that matter: what happened, to whom, when, and any amounts. Every fact in it must appear in the evidence quotes. No boilerplate. |
+| `impact` | str | yes | model | One sentence on the negative impact on the business or its ability to serve customers. Every fact in it must appear in the evidence quotes; it may draw a direct inference from them. |
 | `evidence` | list[str] | yes | model | Verbatim quotes copied exactly from the filing, character for character, that back every claim above: the event type, both dates, each person and title, the summary and the impact. Each quote is one sentence or a shorter span; no paraphrase, no ellipses. |
 
 ### Person

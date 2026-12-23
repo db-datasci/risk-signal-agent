@@ -81,11 +81,11 @@ class Event(BaseModel):
     )
     summary: str = Field(
         description="One to three sentences with the facts that matter: what happened, to whom, when, and any "
-        "amounts. No boilerplate."
+        "amounts. Every fact in it must appear in the evidence quotes. No boilerplate."
     )
     impact: str = Field(
-        description="One sentence on the negative impact on the business or its ability to serve customers, as "
-        "stated in or directly implied by the filing."
+        description="One sentence on the negative impact on the business or its ability to serve customers. Every "
+        "fact in it must appear in the evidence quotes; it may draw a direct inference from them."
     )
     evidence: list[str] = Field(
         min_length=1,

@@ -245,7 +245,9 @@ def test_estimated_cost():
         cache_creation_input_tokens=1_000_000,
         cache_read_input_tokens=1_000_000,
     )
-    assert extract.estimated_cost(run) == pytest.approx(4 + 20 + 5 + 0.2)
+    assert extract.estimated_cost(run) == pytest.approx(4 + 20 + 5 + 0.2)  # unknown model: Opus 5.5 prices
+    sonnet = run.model_copy(update={"model": "claude-sonnet-5-5"})
+    assert extract.estimated_cost(sonnet) == pytest.approx(2 + 10 + 2.5 + 0.1)
 
 
 # ----------------------------------------------------------------------- CLI

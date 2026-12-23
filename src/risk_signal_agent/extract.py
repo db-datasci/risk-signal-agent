@@ -158,6 +158,9 @@ def build_system_prompt() -> str:
         "it happened or takes effect, if stated. Use null rather than guessing.",
         "- people: everyone involved in the event, with full names and full, unabbreviated titles as written. "
         "Not the person who signs the filing, unless they are part of the event.",
+        "- summary and impact: state only facts that appear in your evidence quotes. If a fact matters (an amount, "
+        "a term, a reason), quote the sentence that gives it; if you do not quote it, leave it out. Attribute "
+        "statements to whoever makes them in the document.",
         "- evidence: quotes copied exactly from the document, character for character, that support every claim "
         "in the event: the type, both dates, each person and title, the summary and the impact. A reviewer checks "
         "each quote against the document, so never paraphrase, shorten with ellipses or join separate sentences.",
@@ -251,12 +254,16 @@ def output_path(metadata: dict[str, Any], output_dir: Path) -> Path:
     return output_dir / ticker / f"{metadata['accession_number']}.json"
 
 
-# Claude Opus 5.5 list prices per million tokens (input, output, cache write 5m, cache read).
-_PRICES = (4.00, 20.00, 5.00, 0.20)
+# List prices per million tokens: (input, output, 5-minute cache write, cache read).
+PRICES: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
+}
 
 
 def estimated_cost(run: RunInfo) -> float:
-    i, o, w, r = _PRICES
+    """Rough cost of one request at list prices. Unknown models (e.g. a fallback) are priced as Opus 5.5."""
+    i, o, w, r = PRICES.get(run.model, PRICES[MODEL])
     return (
         run.input_tokens * i
         + run.output_tokens * o
