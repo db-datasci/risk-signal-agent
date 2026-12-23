@@ -91,8 +91,10 @@ class EventType(str, Enum):
 
 
 EVENT_TYPE_DEFINITIONS: dict[EventType, str] = {
-    EventType.EXECUTIVE_DEPARTURE: "An executive officer resigns, retires, is terminated or is removed.",
-    EventType.DIRECTOR_DEPARTURE: "A director resigns, is removed or declines to stand for re-election.",
+    EventType.EXECUTIVE_DEPARTURE: "An executive officer resigns, retires, is terminated or is removed, outside a "
+    "planned succession.",
+    EventType.DIRECTOR_DEPARTURE: "A director resigns, is removed or declines to stand for re-election, outside a "
+    "planned succession.",
     EventType.RANSOMWARE: "Attackers encrypt or lock company systems or data and demand payment.",
     EventType.DATA_BREACH: "Company, customer or employee data is stolen or exposed.",
     EventType.UNAUTHORIZED_ACCESS: "An outsider or insider gains access to systems without authorisation, with no "
@@ -244,7 +246,8 @@ ITEMS: dict[ItemNumber, Item] = {
         Item(_I.ITEM_5_02, "Departure of Directors or Certain Officers; Election of Directors; Appointment of "
              "Certain Officers; Compensatory Arrangements of Certain Officers", "possible",
              (_E.EXECUTIVE_DEPARTURE, _E.DIRECTOR_DEPARTURE),
-             "Departures are risks; appointments and pay changes on their own are not."),
+             "Unplanned departures are risks. Planned successions, appointments and pay changes on their own "
+             "are not."),
         Item(_I.ITEM_5_03, "Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year", "unlikely"),
         Item(_I.ITEM_5_04, "Temporary Suspension of Trading Under Registrant's Employee Benefit Plans", "unlikely"),
         Item(_I.ITEM_5_05, "Amendments to the Registrant's Code of Ethics, or Waiver of a Provision of the Code "

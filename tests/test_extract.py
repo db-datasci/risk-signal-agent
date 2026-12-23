@@ -301,3 +301,14 @@ class TestMain:
         bad = {**EVENT, "evidence": ["not in the filing"]}
         extract.main(["--filings-dir", str(filings), "--output-dir", str(out)], client=FakeClient(response([bad])))
         assert "1 flag(s)" in capsys.readouterr().out
+
+
+class TestRules:
+    def test_planned_successions_are_out_of_scope(self):
+        assert "planned successions" in extract.RISK_SCOPE
+        assert "outside a planned succession" in extract.build_system_prompt()
+
+    def test_one_event_per_risk(self):
+        prompt = extract.build_system_prompt()
+        assert "One event per risk." in prompt
+        assert "a restructuring (2.05) and the impairment it triggers (2.06)" in prompt

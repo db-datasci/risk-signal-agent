@@ -137,21 +137,49 @@ def evidence_flags(events: list[Event], source_text: str) -> list[Flag]:
 # ------------------------------------------------------------------- prompting
 
 
+# What counts as a risk event. Shared word for word by the extractor and the judge.
+RISK_SCOPE = (
+    "A risk event is any event with a negative impact on the business itself or on its ability to serve its "
+    "customers. These are not risk events: earnings in line with or better than before, ordinary financing, "
+    "by-law updates, scheduled votes that pass, appointments that fill no gap, pay changes, planned successions "
+    "(a departure announced as an orderly transition with a named successor, or a move to another role within "
+    "the company), the Item 9.01 exhibit list and the signature block."
+)
+
+
+def event_type_lines() -> list[str]:
+    """The taxonomy as prompt lines, grouped by category."""
+    return [f"- {t.value}: {EVENT_TYPE_DEFINITIONS[t]}" for c in EventCategory for t in EventType if t.category is c]
+
+
+def item_guidance_lines() -> list[str]:
+    """Every Form 8-K item with its risk relevance, usual codes and note, as prompt lines."""
+    lines = []
+    for item in ITEMS.values():
+        codes = ", ".join(t.value for t in item.typical_event_types) or "-"
+        note = f" | {item.note}" if item.note else ""
+        lines.append(f"- {item.number.value} | {item.title} | {item.relevance} | {codes}{note}")
+    return lines
+
+
 def build_system_prompt() -> str:
     """Instructions plus the full taxonomy and item guidance. Stable across filings, so it is cached."""
     lines = [
         "You extract risk events from the primary document of a US SEC Form 8-K filing.",
         "",
-        "A risk event is any event with a negative impact on the business itself or on its ability to serve its "
-        "customers. Report only risk events. Routine disclosures are not events: earnings in line with or better "
-        "than before, ordinary financing, by-law updates, scheduled votes that pass, appointments that fill no "
-        "gap, the Item 9.01 exhibit list and the signature block. A filing with no risk event gives an empty "
-        "events list; that is a common, correct answer.",
+        RISK_SCOPE,
+        "Report only risk events. A filing with no risk event gives an empty events list; that is a common, "
+        "correct answer.",
         "",
         "Rules:",
         "- Use only the document you are given. Do not add facts from outside it.",
-        "- One event per distinct occurrence. A section that only cross-references another item ('incorporated "
-        "herein by reference') is not a second event.",
+        "- One event per risk. When a filing reports several risks, report each as its own event, even when one "
+        "causes the other: a restructuring (2.05) and the impairment it triggers (2.06), a bankruptcy and a "
+        "going-concern doubt, an auditor change and a going-concern paragraph in the audit report, a debt default "
+        "and the agreement it terminates. Every item listed for the filing that discloses a risk should have at "
+        "least one event. Never fold a secondary risk into another event's summary.",
+        "- Do not count the same occurrence twice: a section that only cross-references another item "
+        "('incorporated herein by reference') is not a second event.",
         "- event_type: the closest code below. Use other.other only if none fits.",
         "- item: the item the event is disclosed under, as its number (e.g. 5.02).",
         "- announced_date: when the company announced the event or learned of it, if stated; effective_date: when "
@@ -166,20 +194,12 @@ def build_system_prompt() -> str:
         "each quote against the document, so never paraphrase, shorten with ellipses or join separate sentences.",
         "",
         "Event types (code: definition):",
-    ]
-    for category in EventCategory:
-        for event_type in EventType:
-            if event_type.category is category:
-                lines.append(f"- {event_type.value}: {EVENT_TYPE_DEFINITIONS[event_type]}")
-    lines += [
+        *event_type_lines(),
         "",
         "Form 8-K items (number | title | how often it discloses a risk event | usual codes | note).",
         "For items marked 'risk', an event should use one of the usual codes:",
+        *item_guidance_lines(),
     ]
-    for item in ITEMS.values():
-        codes = ", ".join(t.value for t in item.typical_event_types) or "-"
-        note = f" | {item.note}" if item.note else ""
-        lines.append(f"- {item.number.value} | {item.title} | {item.relevance} | {codes}{note}")
     return "\n".join(lines)
 
 

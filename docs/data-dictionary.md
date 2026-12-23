@@ -108,8 +108,8 @@ Use `other.other` only when no code fits; reviewing those events is how new code
 
 | Code | Definition |
 |---|---|
-| `leadership.executive_departure` | An executive officer resigns, retires, is terminated or is removed. |
-| `leadership.director_departure` | A director resigns, is removed or declines to stand for re-election. |
+| `leadership.executive_departure` | An executive officer resigns, retires, is terminated or is removed, outside a planned succession. |
+| `leadership.director_departure` | A director resigns, is removed or declines to stand for re-election, outside a planned succession. |
 
 ### cybersecurity
 
@@ -236,7 +236,7 @@ an event that breaks either rule is flagged for review (`item_type_mismatch`,
 | Item | Title | Risk relevance | Typical event types | Note |
 |---|---|---|---|---|
 | `5.01` | Changes in Control of Registrant | possible | `governance.change_in_control` |  |
-| `5.02` | Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers | possible | `leadership.executive_departure`, `leadership.director_departure` | Departures are risks; appointments and pay changes on their own are not. |
+| `5.02` | Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers | possible | `leadership.executive_departure`, `leadership.director_departure` | Unplanned departures are risks. Planned successions, appointments and pay changes on their own are not. |
 | `5.03` | Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year | unlikely | - |  |
 | `5.04` | Temporary Suspension of Trading Under Registrant's Employee Benefit Plans | unlikely | - |  |
 | `5.05` | Amendments to the Registrant's Code of Ethics, or Waiver of a Provision of the Code of Ethics | possible | `governance.ethics_waiver` | Waivers are risks; amendments usually are not. |

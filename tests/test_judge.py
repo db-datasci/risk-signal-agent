@@ -191,3 +191,18 @@ class TestMain:
         args, _ = self._setup(tmp_path)
         judge.main(args, client=FakeClient(judge_response(events=[verdict(is_risk_event=False)])))
         assert "FAIL  SAM 2025-10-29: 0/1 events passed" in capsys.readouterr().out
+
+
+class TestJudgeSharesTheExtractorsRules:
+    def test_same_scope_codes_and_item_notes(self):
+        extractor, reviewer = extract.build_system_prompt(), judge.build_judge_system_prompt()
+        assert extract.RISK_SCOPE in extractor and extract.RISK_SCOPE in reviewer
+        for line in extract.event_type_lines() + extract.item_guidance_lines():
+            assert line in extractor and line in reviewer
+        assert "A voluntary transfer of listing is not a risk." in reviewer
+
+    def test_gets_the_field_definitions(self):
+        prompt = judge.build_judge_system_prompt()
+        assert "- announced_date: When the company announced or learned of the event" in prompt
+        assert "- people[].role: departing:" in prompt
+        assert "not by the everyday meaning of its name" in prompt

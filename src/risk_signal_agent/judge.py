@@ -38,16 +38,19 @@ from risk_signal_agent.extract import (
     DEFAULT_FILINGS_DIR,
     FALLBACK_BETA,
     MAX_TOKENS,
+    RISK_SCOPE,
     Effort,
     ExtractionError,
     PrimaryDocument,
     estimated_cost,
+    event_type_lines,
+    item_guidance_lines,
     iter_filing_dirs,
     load_primary_document,
     output_path,
 )
-from risk_signal_agent.schema import FilingExtraction, RunInfo
-from risk_signal_agent.taxonomy import EVENT_TYPE_DEFINITIONS, EventType
+from risk_signal_agent.schema import Event, FilingExtraction, Person, RunInfo
+from risk_signal_agent.taxonomy import EventType
 
 # A different model from the extractor's (claude-opus-5-5), so the judge does not share its blind spots
 # or favour its own output.
@@ -139,25 +142,38 @@ class FilingJudgement(BaseModel):
 # ------------------------------------------------------------------- prompting
 
 
+def field_definition_lines() -> list[str]:
+    """What each extracted field means, from the schema, so the judge applies the extractor's definitions."""
+    lines = [f"- {name}: {info.description}" for name, info in Event.model_fields.items() if info.description]
+    lines.append(f"- people[].role: {Person.model_fields['role'].description}")
+    return lines
+
+
 def build_judge_system_prompt() -> str:
     lines = [
         "You review risk events extracted from the primary document of a US SEC Form 8-K filing.",
-        "A risk event is any event with a negative impact on the business itself or on its ability to serve its "
-        "customers. Routine disclosures (earnings in line or better, ordinary financing, by-law updates, votes that "
-        "pass, appointments that fill no gap, exhibit lists, signatures) are not risk events.",
+        RISK_SCOPE,
         "",
         "For each extracted event, in order:",
         "- is_risk_event and event_type_correct: judge against the document and the code definitions below.",
         "- announced_date, effective_date, people, summary, impact: judge each against the event's evidence quotes "
         "ONLY. If the quotes do not back a value, mark it unsupported, even if the document elsewhere does. Check "
         "names, titles, dates and amounts exactly.",
-        "Then list in missed_events any risk event in the document that the extraction left out. Do not list an "
-        "event that is already extracted, even under a different code.",
+        "Then list in missed_events any risk event in the document that the extraction left out, judged by the "
+        "same definition of a risk event and the item notes below. Do not list an event that is already "
+        "extracted, even under a different code.",
+        "Judge each field by its definition below, not by the everyday meaning of its name.",
         "Be strict and specific. Do not reward length.",
         "",
+        "Field definitions (what the extractor was asked to produce):",
+        *field_definition_lines(),
+        "",
         "Event types (code: definition):",
+        *event_type_lines(),
+        "",
+        "Form 8-K items (number | title | how often it discloses a risk event | usual codes | note):",
+        *item_guidance_lines(),
     ]
-    lines += [f"- {t.value}: {EVENT_TYPE_DEFINITIONS[t]}" for t in EventType]
     return "\n".join(lines)
 
 
