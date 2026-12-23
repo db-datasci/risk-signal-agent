@@ -117,7 +117,10 @@ class Company(BaseModel):
     ticker: str | None = None
 
 
-FlagCode = Literal["item_type_mismatch", "event_under_non_event_item", "item_not_in_filing"]
+FlagCode = Literal["item_type_mismatch", "event_under_non_event_item", "item_not_in_filing", "evidence_not_found"]
+# Item flags are derived from the record alone and recomputed on every validation. Evidence flags need the
+# source document, so they are set when the record is created and kept as they are.
+ITEM_FLAG_CODES = frozenset({"item_type_mismatch", "event_under_non_event_item", "item_not_in_filing"})
 
 
 class Flag(BaseModel):
@@ -129,7 +132,8 @@ class Flag(BaseModel):
     code: FlagCode = Field(
         description="item_type_mismatch: the event type is not one the item allows; event_under_non_event_item: "
         "the event is attributed to an item that never discloses events (9.01); item_not_in_filing: the event's "
-        "item is not among the filing's items."
+        "item is not among the filing's items; evidence_not_found: an evidence quote does not appear in the "
+        "primary document."
     )
     message: str = Field(description="What was found, in plain words.")
 
@@ -173,6 +177,20 @@ def item_flags(events: list[Event], filing_items: list[str]) -> list[Flag]:
     return flags
 
 
+class RunInfo(BaseModel):
+    """How a stored result was produced, for cost tracking and evals."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str = Field(description="The model that served the request (a fallback model if one took over).")
+    effort: str
+    request_id: str | None = None
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+
+
 class FilingExtraction(BaseModel):
     """A stored result: filing identity from metadata, the extracted events, and consistency flags."""
 
@@ -187,10 +205,13 @@ class FilingExtraction(BaseModel):
     events: list[Event]
     flags: list[Flag] = Field(
         default_factory=list,
-        description="Computed on every validation from events and items; any value passed in is replaced.",
+        description="Item flags are recomputed on every validation from events and items; evidence_not_found "
+        "flags are set at extraction, when the source text is at hand, and kept.",
     )
+    run: RunInfo | None = Field(default=None, description="How the result was produced; null for hand-made records.")
 
     @model_validator(mode="after")
     def _compute_flags(self) -> FilingExtraction:
-        self.flags = item_flags(self.events, self.items)
+        kept = [f for f in self.flags if f.code not in ITEM_FLAG_CODES]
+        self.flags = item_flags(self.events, self.items) + kept
         return self

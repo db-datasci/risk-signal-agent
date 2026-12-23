@@ -18,7 +18,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from risk_signal_agent.schema import Company, Event, ExtractionResult, FilingExtraction, Flag, Person
+from risk_signal_agent.schema import Company, Event, ExtractionResult, FilingExtraction, Flag, Person, RunInfo
 from risk_signal_agent.taxonomy import EVENT_TYPE_DEFINITIONS, ITEMS, SECTIONS, EventCategory, EventType, Item
 
 DOC_PATH = Path(__file__).resolve().parent.parent / "docs" / "data-dictionary.md"
@@ -31,6 +31,7 @@ MODEL_SOURCES: tuple[tuple[type[BaseModel], str], ...] = (
     (FilingExtraction, "metadata.json"),
     (Company, "metadata.json"),
     (Flag, "computed"),
+    (RunInfo, "API response"),
 )
 
 
@@ -91,7 +92,8 @@ def render() -> str:
         "## Fields",
         "",
         "*Source* says who fills a field: `model` (the extraction model), `metadata.json` (the SEC",
-        "filing metadata saved by the fetcher) or `computed` (derived by code from the other fields).",
+        "filing metadata saved by the fetcher), `computed` (derived by code) or `API response` (usage data",
+        "returned with the model's answer).",
         "In `FilingExtraction`, `events` come from the model and `flags` are computed.",
     ]
     for model, source in MODEL_SOURCES:

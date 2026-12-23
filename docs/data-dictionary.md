@@ -11,7 +11,8 @@ Dates are ISO 8601 (`YYYY-MM-DD`). The company is the SEC filer record, never mo
 ## Fields
 
 *Source* says who fills a field: `model` (the extraction model), `metadata.json` (the SEC
-filing metadata saved by the fetcher) or `computed` (derived by code from the other fields).
+filing metadata saved by the fetcher), `computed` (derived by code) or `API response` (usage data
+returned with the model's answer).
 In `FilingExtraction`, `events` come from the model and `flags` are computed.
 
 ### ExtractionResult
@@ -61,7 +62,8 @@ A stored result: filing identity from metadata, the extracted events, and consis
 | `items` | list[str] | yes | metadata.json |  |
 | `primary_document` | str | yes | metadata.json |  |
 | `events` | list[Event] | yes | metadata.json |  |
-| `flags` | list[Flag] | no | metadata.json | Computed on every validation from events and items; any value passed in is replaced. |
+| `flags` | list[Flag] | no | metadata.json | Item flags are recomputed on every validation from events and items; evidence_not_found flags are set at extraction, when the source text is at hand, and kept. |
+| `run` | RunInfo \| null | no | metadata.json | How the result was produced; null for hand-made records. |
 
 ### Company
 
@@ -80,8 +82,22 @@ A consistency problem found in a stored extraction. Flags mark events for review
 | Field | Type | Required | Source | Description |
 |---|---|---|---|---|
 | `event_index` | int | yes | computed | Position of the flagged event in FilingExtraction.events. |
-| `code` | `item_type_mismatch` \| `event_under_non_event_item` \| `item_not_in_filing` | yes | computed | item_type_mismatch: the event type is not one the item allows; event_under_non_event_item: the event is attributed to an item that never discloses events (9.01); item_not_in_filing: the event's item is not among the filing's items. |
+| `code` | `item_type_mismatch` \| `event_under_non_event_item` \| `item_not_in_filing` \| `evidence_not_found` | yes | computed | item_type_mismatch: the event type is not one the item allows; event_under_non_event_item: the event is attributed to an item that never discloses events (9.01); item_not_in_filing: the event's item is not among the filing's items; evidence_not_found: an evidence quote does not appear in the primary document. |
 | `message` | str | yes | computed | What was found, in plain words. |
+
+### RunInfo
+
+How a stored result was produced, for cost tracking and evals.
+
+| Field | Type | Required | Source | Description |
+|---|---|---|---|---|
+| `model` | str | yes | API response | The model that served the request (a fallback model if one took over). |
+| `effort` | str | yes | API response |  |
+| `request_id` | str \| null | no | API response |  |
+| `input_tokens` | int | yes | API response |  |
+| `output_tokens` | int | yes | API response |  |
+| `cache_creation_input_tokens` | int | no | API response |  |
+| `cache_read_input_tokens` | int | no | API response |  |
 
 ## Risk event types
 
