@@ -35,9 +35,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from risk_signal_agent.taxonomy import EventType, ItemNumber
+from risk_signal_agent.taxonomy import ITEMS, EventType, ItemNumber, expected_event_types
 
 PersonRole = Literal["departing", "appointed", "implicated", "other"]
 
@@ -117,8 +117,64 @@ class Company(BaseModel):
     ticker: str | None = None
 
 
+FlagCode = Literal["item_type_mismatch", "event_under_non_event_item", "item_not_in_filing"]
+
+
+class Flag(BaseModel):
+    """A consistency problem found in a stored extraction. Flags mark events for review; they never reject them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_index: int = Field(description="Position of the flagged event in FilingExtraction.events.")
+    code: FlagCode = Field(
+        description="item_type_mismatch: the event type is not one the item allows; event_under_non_event_item: "
+        "the event is attributed to an item that never discloses events (9.01); item_not_in_filing: the event's "
+        "item is not among the filing's items."
+    )
+    message: str = Field(description="What was found, in plain words.")
+
+
+def item_flags(events: list[Event], filing_items: list[str]) -> list[Flag]:
+    """Check each event's type and item against the Form 8-K item rules in ``taxonomy``."""
+    flags = []
+    for i, event in enumerate(events):
+        if event.item is None:
+            continue
+        number = event.item.value
+        if number not in filing_items:
+            flags.append(
+                Flag(
+                    event_index=i,
+                    code="item_not_in_filing",
+                    message=f"Item {number} is not among the filing's items ({', '.join(filing_items) or 'none'}).",
+                )
+            )
+        expected = expected_event_types(event.item)
+        if expected is None or event.event_type in expected:
+            continue
+        if not expected:
+            flags.append(
+                Flag(
+                    event_index=i,
+                    code="event_under_non_event_item",
+                    message=f"Item {number} ({ITEMS[event.item].title}) never discloses an event.",
+                )
+            )
+        else:
+            allowed = ", ".join(sorted(t.value for t in expected))
+            flags.append(
+                Flag(
+                    event_index=i,
+                    code="item_type_mismatch",
+                    message=f"{event.event_type.value} under Item {number} ({ITEMS[event.item].title}); "
+                    f"expected {allowed}.",
+                )
+            )
+    return flags
+
+
 class FilingExtraction(BaseModel):
-    """A stored result: filing identity from metadata plus the extracted events."""
+    """A stored result: filing identity from metadata, the extracted events, and consistency flags."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -129,3 +185,12 @@ class FilingExtraction(BaseModel):
     items: list[str]
     primary_document: str
     events: list[Event]
+    flags: list[Flag] = Field(
+        default_factory=list,
+        description="Computed on every validation from events and items; any value passed in is replaced.",
+    )
+
+    @model_validator(mode="after")
+    def _compute_flags(self) -> FilingExtraction:
+        self.flags = item_flags(self.events, self.items)
+        return self

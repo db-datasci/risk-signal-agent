@@ -104,3 +104,56 @@ class TestFilingExtraction:
             events=[Event.model_validate(EVENT)],
         )
         assert FilingExtraction.model_validate_json(record.model_dump_json()) == record
+
+
+def _filing(events, items=("5.02",)):
+    return FilingExtraction(
+        company=Company(cik="1", name="TEST CO"),
+        accession_number="0000000001-26-000001",
+        filing_date=date(2026, 1, 2),
+        form="8-K",
+        items=list(items),
+        primary_document="test.htm",
+        events=[Event.model_validate({**EVENT, **e}) for e in events],
+    )
+
+
+class TestFlags:
+    def test_consistent_events_are_not_flagged(self):
+        assert _filing([{}]).flags == []
+
+    def test_open_item_accepts_any_code(self):
+        assert _filing([{"item": "8.01", "event_type": "operational.product_recall"}], items=["8.01"]).flags == []
+
+    def test_event_without_item_is_not_checked(self):
+        assert _filing([{"item": None, "event_type": "operational.bankruptcy"}]).flags == []
+
+    def test_wrong_code_under_risk_item_is_flagged_not_rejected(self):
+        filing = _filing([{}, {"item": "1.05", "event_type": "legal_regulatory.litigation"}], items=["5.02", "1.05"])
+        assert [(f.event_index, f.code) for f in filing.flags] == [(1, "item_type_mismatch")]
+        assert (
+            "legal_regulatory.litigation under Item 1.05 (Material Cybersecurity Incidents)" in filing.flags[0].message
+        )
+        assert "cybersecurity.ransomware" in filing.flags[0].message
+        assert len(filing.events) == 2
+
+    def test_event_under_exhibit_list_is_flagged(self):
+        filing = _filing([{"item": "9.01"}], items=["5.02", "9.01"])
+        assert [f.code for f in filing.flags] == ["event_under_non_event_item"]
+        assert "never discloses an event" in filing.flags[0].message
+
+    def test_item_missing_from_filing_is_flagged(self):
+        filing = _filing([{"item": "8.01"}], items=["5.02"])
+        assert [f.code for f in filing.flags] == ["item_not_in_filing"]
+        assert "(5.02)" in filing.flags[0].message
+
+    def test_both_flags_on_one_event(self):
+        filing = _filing([{"item": "4.02", "event_type": "leadership.executive_departure"}], items=[])
+        assert [f.code for f in filing.flags] == ["item_not_in_filing", "item_type_mismatch"]
+        assert "(none)" in filing.flags[0].message
+
+    def test_flags_are_recomputed_not_trusted(self):
+        filing = _filing([{}])
+        stale = filing.model_dump(mode="json")
+        stale["flags"] = [{"event_index": 0, "code": "item_type_mismatch", "message": "stale"}]
+        assert FilingExtraction.model_validate(stale).flags == []

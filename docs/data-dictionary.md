@@ -10,8 +10,9 @@ Dates are ISO 8601 (`YYYY-MM-DD`). The company is the SEC filer record, never mo
 
 ## Fields
 
-*Source* says who fills a field: `model` (the extraction model) or `metadata.json` (the SEC
-filing metadata saved by the fetcher).
+*Source* says who fills a field: `model` (the extraction model), `metadata.json` (the SEC
+filing metadata saved by the fetcher) or `computed` (derived by code from the other fields).
+In `FilingExtraction`, `events` come from the model and `flags` are computed.
 
 ### ExtractionResult
 
@@ -49,7 +50,7 @@ An individual named as involved in an event (not the filing's signatory).
 
 ### FilingExtraction
 
-A stored result: filing identity from metadata plus the extracted events.
+A stored result: filing identity from metadata, the extracted events, and consistency flags.
 
 | Field | Type | Required | Source | Description |
 |---|---|---|---|---|
@@ -60,6 +61,7 @@ A stored result: filing identity from metadata plus the extracted events.
 | `items` | list[str] | yes | metadata.json |  |
 | `primary_document` | str | yes | metadata.json |  |
 | `events` | list[Event] | yes | metadata.json |  |
+| `flags` | list[Flag] | no | metadata.json | Computed on every validation from events and items; any value passed in is replaced. |
 
 ### Company
 
@@ -70,6 +72,16 @@ The filer, as the SEC records it. Filled from metadata, never by the model.
 | `cik` | str | yes | metadata.json |  |
 | `name` | str | yes | metadata.json |  |
 | `ticker` | str \| null | no | metadata.json |  |
+
+### Flag
+
+A consistency problem found in a stored extraction. Flags mark events for review; they never reject them.
+
+| Field | Type | Required | Source | Description |
+|---|---|---|---|---|
+| `event_index` | int | yes | computed | Position of the flagged event in FilingExtraction.events. |
+| `code` | `item_type_mismatch` \| `event_under_non_event_item` \| `item_not_in_filing` | yes | computed | item_type_mismatch: the event type is not one the item allows; event_under_non_event_item: the event is attributed to an item that never discloses events (9.01); item_not_in_filing: the event's item is not among the filing's items. |
+| `message` | str | yes | computed | What was found, in plain words. |
 
 ## Risk event types
 
@@ -162,7 +174,10 @@ Use `other.other` only when no code fits; reviewing those events is how new code
 
 Official items and titles of SEC Form 8-K (OMB 3235-0060). *Risk relevance*: `risk` = the item
 itself discloses a negative event; `possible` = depends on the content; `unlikely` = routine
-disclosure; `never` = not an event. *Typical event types* are guidance, not a constraint.
+disclosure; `never` = not an event. *Typical event types* are guidance for `possible` items.
+For `risk` items they are the only codes allowed, and for `never` items no event is allowed:
+an event that breaks either rule is flagged for review (`item_type_mismatch`,
+`event_under_non_event_item`), not rejected.
 
 ### Section 1: Registrant's Business and Operations
 

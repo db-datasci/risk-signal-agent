@@ -10,8 +10,10 @@ the two drift apart.
 - ``ItemNumber`` / ``ITEMS``: every item of SEC Form 8-K with its official title, as
   printed in the form (OMB 3235-0060, approval expiring 2027-11-30). ``ITEMS`` also
   records how often each item discloses a risk event and the codes it usually maps
-  to. That mapping is guidance for prompts, evals and review, not a constraint:
-  Items 7.01 and 8.01 can carry any risk event.
+  to. For most items that mapping is guidance only (Items 7.01 and 8.01 can carry
+  any risk event). For ``risk`` items it is a closed list and for ``never`` items
+  (9.01) no event is expected: ``expected_event_types`` returns those sets, and a
+  stored extraction flags any event outside them for review.
 """
 
 from __future__ import annotations
@@ -277,3 +279,17 @@ def normalize_item(raw: str) -> ItemNumber:
     if not m:
         raise ValueError(f"Not a Form 8-K item: {raw!r}")
     return ItemNumber(f"{int(m.group(1))}.{int(m.group(2)):02d}")
+
+
+def expected_event_types(number: ItemNumber) -> frozenset[EventType] | None:
+    """The only codes an event disclosed under this item should have, or None if any code can fit.
+
+    ``risk`` items allow exactly their typical codes, ``never`` items allow none, and
+    every other item is open.
+    """
+    item = ITEMS[number]
+    if item.relevance == "risk":
+        return frozenset(item.typical_event_types)
+    if item.relevance == "never":
+        return frozenset()
+    return None

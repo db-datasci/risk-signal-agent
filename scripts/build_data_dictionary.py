@@ -18,7 +18,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from risk_signal_agent.schema import Company, Event, ExtractionResult, FilingExtraction, Person
+from risk_signal_agent.schema import Company, Event, ExtractionResult, FilingExtraction, Flag, Person
 from risk_signal_agent.taxonomy import EVENT_TYPE_DEFINITIONS, ITEMS, SECTIONS, EventCategory, EventType, Item
 
 DOC_PATH = Path(__file__).resolve().parent.parent / "docs" / "data-dictionary.md"
@@ -30,6 +30,7 @@ MODEL_SOURCES: tuple[tuple[type[BaseModel], str], ...] = (
     (Person, "model"),
     (FilingExtraction, "metadata.json"),
     (Company, "metadata.json"),
+    (Flag, "computed"),
 )
 
 
@@ -89,8 +90,9 @@ def render() -> str:
         "",
         "## Fields",
         "",
-        "*Source* says who fills a field: `model` (the extraction model) or `metadata.json` (the SEC",
-        "filing metadata saved by the fetcher).",
+        "*Source* says who fills a field: `model` (the extraction model), `metadata.json` (the SEC",
+        "filing metadata saved by the fetcher) or `computed` (derived by code from the other fields).",
+        "In `FilingExtraction`, `events` come from the model and `flags` are computed.",
     ]
     for model, source in MODEL_SOURCES:
         out += ["", f"### {model.__name__}", "", (model.__doc__ or "").strip(), ""]
@@ -114,7 +116,10 @@ def render() -> str:
         "",
         "Official items and titles of SEC Form 8-K (OMB 3235-0060). *Risk relevance*: `risk` = the item",
         "itself discloses a negative event; `possible` = depends on the content; `unlikely` = routine",
-        "disclosure; `never` = not an event. *Typical event types* are guidance, not a constraint.",
+        "disclosure; `never` = not an event. *Typical event types* are guidance for `possible` items.",
+        "For `risk` items they are the only codes allowed, and for `never` items no event is allowed:",
+        "an event that breaks either rule is flagged for review (`item_type_mismatch`,",
+        "`event_under_non_event_item`), not rejected.",
     ]
     for section, title in SECTIONS.items():
         out += ["", f"### Section {section}: {title}", ""]

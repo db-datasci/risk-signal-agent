@@ -9,6 +9,7 @@ from risk_signal_agent.taxonomy import (
     EventCategory,
     EventType,
     ItemNumber,
+    expected_event_types,
     normalize_item,
 )
 
@@ -91,3 +92,18 @@ class TestNormalizeItem:
     def test_rejects_numbers_not_on_the_form(self, raw):
         with pytest.raises(ValueError):
             normalize_item(raw)
+
+
+class TestExpectedEventTypes:
+    def test_risk_items_allow_only_their_codes(self):
+        assert expected_event_types(ItemNumber.ITEM_1_03) == {EventType.BANKRUPTCY}
+        allowed = expected_event_types(ItemNumber.ITEM_1_05)
+        assert allowed is not None
+        assert {t.category for t in allowed} == {EventCategory.CYBERSECURITY}
+
+    def test_exhibit_list_allows_no_event(self):
+        assert expected_event_types(ItemNumber.ITEM_9_01) == frozenset()
+
+    @pytest.mark.parametrize("number", ["5.02", "8.01", "7.01", "2.02", "2.01"])
+    def test_other_items_are_open(self, number):
+        assert expected_event_types(ItemNumber(number)) is None
